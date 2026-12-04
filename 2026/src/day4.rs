@@ -29,3 +29,13 @@ fn part1() {
     let res: usize = input.lines().map(find_min_len).sum();
     assert_eq!(7984, res);
 }
+
+#[test]
+fn part2() {
+    let input: String = include_str!("../input/day4.txt")
+        .lines()
+        .flat_map(|v| v.chars())
+        .collect();
+    let res = find_min_len(&input);
+    assert_eq!(1999, res);
+}
