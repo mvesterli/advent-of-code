@@ -53,14 +53,14 @@ impl Operation {
     }
 }
 
-fn solve(reachable: &mut [bool], ops: &[Operation], num: usize, depth: i32) {
+fn solve1(reachable: &mut [bool], ops: &[Operation], num: usize, depth: i32) {
     if depth == 4 {
         return;
     }
 
     reachable[num] = true;
     for op in ops {
-        solve(reachable, ops, op.exec(num), depth + 1);
+        solve1(reachable, ops, op.exec(num), depth + 1);
     }
 }
 
@@ -73,11 +73,40 @@ fn part1() {
         .collect();
 
     let mut reachable = vec![false; 1000];
-    solve(&mut reachable, &ops, 0, 0);
+    solve1(&mut reachable, &ops, 0, 0);
     let res = reachable
         .iter()
         .enumerate()
         .map(|(idx, v)| if *v { idx } else { 0 })
         .sum::<usize>();
     assert_eq!(17816, res);
+}
+
+fn solve2(reachable: &mut [bool], ops: &[Operation], num: usize) {
+    if num >= 10000 || reachable[num] {
+        return;
+    }
+
+    reachable[num] = true;
+    for op in ops {
+        solve2(reachable, ops, op.exec(num));
+    }
+}
+
+#[test]
+fn part2() {
+    let input = include_str!("../input/day5.txt");
+    let ops: Vec<_> = input
+        .split_ascii_whitespace()
+        .map(Operation::parse)
+        .collect();
+
+    let mut reachable = vec![false; 10000];
+    solve2(&mut reachable, &ops, 0);
+    let res = reachable
+        .iter()
+        .enumerate()
+        .map(|(idx, v)| if *v { idx } else { 0 })
+        .sum::<usize>();
+    assert_eq!(39998223, res);
 }
