@@ -67,3 +67,56 @@ fn part1() {
     let res = grid[width / 2 * width + width / 2].expect("Center should have value");
     assert_eq!(1657, res);
 }
+
+#[test]
+fn part2() {
+    let input = include_str!("../input/day6.txt");
+    let edges = parse_edges(input);
+    let adj_list = create_adj_list(&edges);
+    let (grid, placements) = create_grid(&adj_list);
+    let width = grid.len().isqrt();
+    let p1 = to_pos(placements[1].unwrap(), width);
+    let p2 = to_pos(placements[2].unwrap(), width);
+    let p3 = to_pos(placements[3].unwrap(), width);
+    let target = to_pos(placements[2026].unwrap(), width);
+
+    let c1 = Vec2(47.0, 30.0);
+    let c2 = Vec2(29.0, 59.0);
+    let c3 = Vec2(56.0, 35.0);
+
+    let v1 = p2.sub(p1);
+    let v2 = p3.sub(p1);
+    let to_target = target.sub(p1);
+    let det = v1.cross(v2);
+    let u = -to_target.cross(v1) / det;
+    let v = to_target.cross(v2) / det;
+
+    let res = c1.add(c2.sub(c1).scale(v)).add(c3.sub(c1).scale(u));
+    assert_eq!(30, res.0.round() as i32);
+    assert_eq!(40, res.1.round() as i32);
+}
+
+fn to_pos(placement: usize, width: usize) -> Vec2 {
+    Vec2((placement % width) as f32, (placement / width) as f32)
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Vec2(f32, f32);
+
+impl Vec2 {
+    fn cross(&self, o: Self) -> f32 {
+        self.0 * o.1 - self.1 * o.0
+    }
+
+    fn add(&self, o: Self) -> Self {
+        Self(self.0 + o.0, self.1 + o.1)
+    }
+
+    fn sub(&self, o: Self) -> Self {
+        Self(self.0 - o.0, self.1 - o.1)
+    }
+
+    fn scale(&self, f: f32) -> Self {
+        Self(self.0 * f, self.1 * f)
+    }
+}
