@@ -53,7 +53,7 @@ fn tokens() -> [char; 6] {
     ['|', '-', 'L', '7', 'J', 'F']
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct Grid {
     width: usize,
     height: usize,
@@ -93,25 +93,25 @@ impl Grid {
         for row in 0..self.height {
             for col in 0..self.width {
                 if self.data[row][col] != '.' {
-                    self.insert_char(col, row, self.data[row][col]);
+                    self.insert_char((col, row), self.data[row][col]);
                 }
             }
         }
     }
 
-    fn insert_char(&mut self, x: usize, y: usize, c: char) -> Vec<(usize, usize)> {
+    fn insert_char(&mut self, (x, y): (usize, usize), c: char) -> Vec<(usize, usize)> {
         self.data[y][x] = c;
         let dir = get_dir(c);
 
         let mut neighbors = Vec::new();
         for dir in dir.iter() {
-            if let Some((x, y)) = self.neighbor(x, y, dir) {
+            if let Some((x, y)) = self.neighbor((x, y), dir) {
                 self.options[y][x] |= reverse_dir(dir);
                 neighbors.push((x, y));
             }
         }
         for dir in (!dir).iter() {
-            if let Some((x, y)) = self.neighbor(x, y, dir) {
+            if let Some((x, y)) = self.neighbor((x, y), dir) {
                 self.blocked[y][x] |= reverse_dir(dir);
                 neighbors.push((x, y));
             }
@@ -119,7 +119,7 @@ impl Grid {
         neighbors
     }
 
-    fn neighbor(&self, x: usize, y: usize, dir: Dir) -> Option<(usize, usize)> {
+    fn neighbor(&self, (x, y): (usize, usize), dir: Dir) -> Option<(usize, usize)> {
         let x = x as i32;
         let y = y as i32;
         let delta = match dir {
@@ -140,12 +140,116 @@ impl Grid {
         x >= 0 && y >= 0 && x < self.width as i32 && y < self.height as i32
     }
 
-    fn get(&self, x: usize, y: usize) -> char {
-        self.data[y][x]
+    fn fill_known(&mut self) {
+        let mut queue = VecDeque::new();
+        for row in 0..self.height {
+            for col in 0..self.width {
+                queue.push_back((col, row));
+            }
+        }
+        self.fill(queue);
     }
 
-    fn get_options(&self, x: usize, y: usize) -> (Dir, Dir) {
-        (self.options[y][x], self.blocked[y][x])
+    fn fill(&mut self, mut queue: VecDeque<(usize, usize)>) -> Vec<(usize, usize)> {
+        let mut inserted = Vec::new();
+        while let Some((x, y)) = queue.pop_front() {
+            if self.data[y][x] == '.' {
+                let options = self.options[y][x];
+                let blocked = self.blocked[y][x];
+                if let Some(t) = find_token(options, blocked) {
+                    inserted.push((x, y));
+                    for n in self.insert_char((x, y), t) {
+                        queue.push_back(n);
+                    }
+                }
+            }
+        }
+        inserted
+    }
+
+    fn fill_single(&mut self, pos: (usize, usize), token: char) -> Vec<(usize, usize)> {
+        let mut queue = VecDeque::new();
+        for c in self.insert_char(pos, token) {
+            queue.push_back(c);
+        }
+        self.fill(queue)
+    }
+
+    fn can_fill_single(&mut self, (x, y): (usize, usize), token: char) -> bool {
+        let mut copy = self.clone();
+        let inserted = copy.fill_single((x, y), token);
+        let mut connected_groups = vec![vec![-1; self.width]; self.height];
+        let mut next_id = 1;
+        for pos in inserted {
+            if connected_groups[pos.1][pos.0] == -1 {
+                let is_open = copy.fill_connected_group(pos, &mut connected_groups, next_id);
+                if !is_open {
+                    return self.is_fully_connected(&connected_groups, next_id);
+                }
+                next_id += 1;
+            }
+        }
+        true
+    }
+
+    fn is_fully_connected(&self, connected: &Vec<Vec<i32>>, id: i32) -> bool {
+        for y in 0..self.height {
+            for x in 0..self.width {
+                if self.data[y][x] != '#' && connected[y][x] != id {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
+    fn try_fill(&mut self) {
+        for y in 0..self.height {
+            for x in 0..self.width {
+                if self.data[y][x] == '.' {
+                    let options: Vec<char> = get_options(self.options[y][x], self.blocked[y][x])
+                        .iter()
+                        .copied()
+                        .filter(|t| self.can_fill_single((x, y), *t))
+                        .collect();
+                    if options.len() == 1 {
+                        self.fill_single((x, y), options[0]);
+                    }
+                }
+            }
+        }
+    }
+
+    fn fill_connected_group(
+        &self,
+        pos: (usize, usize),
+        visited: &mut Vec<Vec<i32>>,
+        id: i32,
+    ) -> bool {
+        let mut queue = VecDeque::new();
+        queue.push_back(pos);
+        let mut open = false;
+        while let Some((x, y)) = queue.pop_front() {
+            if self.data[y][x] == '.' {
+                open = true;
+            } else if visited[y][x] == -1 {
+                visited[y][x] = id;
+                for dir in get_dir(self.data[y][x]) {
+                    queue.push_back(self.neighbor((x, y), dir).unwrap());
+                }
+            }
+        }
+        open
+    }
+
+    fn cost(&self) -> usize {
+        let mut res = 0;
+        for y in 0..self.height {
+            for x in 0..self.width {
+                res += token_cost(self.data[y][x]) as usize * (1 + y + 1000 * x);
+            }
+        }
+        res
     }
 }
 
@@ -161,33 +265,33 @@ fn find_token(options: Dir, blocked: Dir) -> Option<char> {
     None
 }
 
+fn get_options(options: Dir, blocked: Dir) -> Vec<char> {
+    tokens()
+        .iter()
+        .copied()
+        .filter(|&t| {
+            let dir = get_dir(t);
+            !blocked.intersects(dir) && dir.contains(options)
+        })
+        .collect()
+}
+
 #[test]
 fn part1() {
     let input = include_str!("../input/day9.txt");
     let mut grid = Grid::from_data(input.lines().map(|l| l.chars().collect()).collect());
+    grid.fill_known();
 
-    let mut queue = VecDeque::new();
-    for row in 0..grid.height {
-        for col in 0..grid.width {
-            queue.push_back((col, row));
-        }
-    }
-    while let Some((x, y)) = queue.pop_front() {
-        if grid.get(x, y) == '.' {
-            let (options, blocked) = grid.get_options(x, y);
-            if let Some(t) = find_token(options, blocked) {
-                for n in grid.insert_char(x, y, t) {
-                    queue.push_back(n);
-                }
-            }
-        }
-    }
+    assert_eq!(7987654246, grid.cost());
+}
 
-    let mut res = 0;
-    for y in 0..grid.height {
-        for x in 0..grid.width {
-            res += token_cost(grid.get(x, y)) as usize * (1 + y + 1000 * x);
-        }
-    }
-    assert_eq!(0, res);
+#[test]
+fn part2() {
+    let input = include_str!("../input/day9.txt");
+    let mut grid = Grid::from_data(input.lines().map(|l| l.chars().collect()).collect());
+    grid.fill_known();
+    grid.try_fill();
+    grid.try_fill();
+    grid.try_fill();
+    assert_eq!(8697144750, grid.cost());
 }
