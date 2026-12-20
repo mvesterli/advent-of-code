@@ -202,5 +202,5 @@ fn part2() {
         }
     }
     let res: i64 = ranges.iter().map(|r| r.end - r.start + 1).sum();
-    assert_eq!(-1, res);
+    assert_eq!(195379483428990, res);
 }
